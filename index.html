@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ফাস্ট মেসেজ</title>
+<style>
+:root{--bg:#eef3f1;--panel:#ffffff;--ink:#12302a;--mute:#5d7770;--me:#0b6e4f;--meink:#ffffff;--line:#d5e2dd;--acc:#f2b705;
+color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1815;--panel:#16251f;--ink:#e6f3ee;--mute:#8fb0a6;--me:#1f9d72;--meink:#06150f;--line:#244035;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1815;--panel:#16251f;--ink:#e6f3ee;--mute:#8fb0a6;--me:#1f9d72;--meink:#06150f;--line:#244035;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;font-size:16px}
+#app{max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;background:var(--panel)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.top h1{font-size:1.15rem;margin:0;flex:1}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--acc);display:grid;place-items:center;color:#12302a}
+.av{width:42px;height:42px;border-radius:50%;background:var(--acc);color:#12302a;display:grid;place-items:center;font-weight:800;flex:none}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:12px;padding:12px 18px;background:var(--me);color:var(--meink);font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+.ghost{background:none;color:var(--mute);padding:8px 10px;font-weight:400}
+input{flex:1;min-width:0;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pad{padding:12px 14px;display:flex;gap:8px;flex-wrap:wrap}
+.list{flex:1;overflow-y:auto}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;color:inherit;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:12px 14px;font-weight:400}
+.item .t{flex:1;min-width:0}
+.item b{display:block}
+.item .s{display:block;color:var(--mute);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.b{max-width:80%;padding:9px 13px;border-radius:16px;background:var(--panel);align-self:flex-start;border-bottom-left-radius:4px;overflow-wrap:anywhere;white-space:pre-wrap}
+.b.me{align-self:flex-end;background:var(--me);color:var(--meink);border-radius:16px;border-bottom-right-radius:4px}
+.b small{display:block;font-size:.7rem;opacity:.65;margin-top:2px}
+.send{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.note{color:var(--mute);font-size:.85rem;padding:10px 14px;text-align:center}
+.err{color:#c0392b;font-size:.9rem;padding:0 14px;min-height:1.2em}
+.center{margin:auto;width:100%;padding:24px;overflow-y:auto}
+.link{user-select:all;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:10px;font-size:.85rem}
+.center h2{margin:0 0 6px;font-size:1.5rem}
+.center p{margin:0 0 16px;color:var(--mute)}
+.center button{width:100%;margin-top:10px}
+.pic{display:block;max-width:100%;width:240px;max-height:320px;object-fit:contain;border-radius:10px;min-height:60px}
+.icon{background:var(--bg);color:var(--ink);padding:12px 14px;flex:none}
+@keyframes pop{from{transform:translateY(12px) scale(.92);opacity:0}to{transform:none;opacity:1}}
+@keyframes rise{from{transform:translateY(10px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes zap{0%,80%,100%{transform:none}86%{transform:rotate(-14deg) scale(1.15)}92%{transform:rotate(10deg) scale(1.1)}}
+.b.new{animation:pop .25s ease-out}
+.center,.item{animation:rise .25s ease-out}
+.logo{animation:zap 3s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><h2>ফাস্ট মেসেজ</h2><p>লোড হচ্ছে...</p></div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+var app=document.getElementById("app");
+var auth=null,db=null,uid=null,me=null,inbox={},names={},cur=null,listEl=null,msgsEl=null,chatRef=null,inboxRef=null,pending=null,shown={},signingUp=false;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function fmt(ts){var d=new Date(ts);return d.getHours()+":"+("0"+d.getMinutes()).slice(-2);}
+function msg(title,text){app.textContent="";var c=el("div","center");c.appendChild(el("h2","",title));c.appendChild(el("p","",text));app.appendChild(c);}
+function readHash(){var m=/^#to-([a-z0-9-]{3,20})$/.exec(location.hash);return m?m[1].replace(/-/g,"_"):null;}
+function readUrl(f){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(r.result);};r.onerror=no;r.readAsDataURL(f);});}
+async function shrink(f){
+  if(f.type==="image/gif"){if(f.size>110000)throw {code:"biggif"};return readUrl(f);}
+  var src=await readUrl(f),im=new Image();
+  await new Promise(function(ok,no){im.onload=ok;im.onerror=no;im.src=src;});
+  for(var side=1000;side>=200;side=Math.round(side*.8)){
+    var k=Math.min(1,side/Math.max(im.width,im.height)),c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
+    var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    var u=c.toDataURL("image/jpeg",.75);if(u.length<=150000)return u;
+  }
+  throw {code:"badpic"};
+}
+
+function errText(e){
+  var c=String(e&&e.code||"").toLowerCase();
+  if(c.indexOf("email-already")>=0)return "এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে।";
+  if(c.indexOf("invalid-email")>=0)return "সঠিক ইমেইল দিন।";
+  if(c.indexOf("weak-password")>=0)return "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।";
+  if(c.indexOf("wrong-password")>=0||c.indexOf("invalid-credential")>=0||c.indexOf("invalid-login")>=0||c.indexOf("user-not-found")>=0)return "ইমেইল বা পাসওয়ার্ড ভুল।";
+  if(c.indexOf("too-many")>=0)return "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।";
+  if(c.indexOf("network")>=0)return "ইন্টারনেট সংযোগ দেখুন।";
+  if(c.indexOf("permission")>=0)return "অনুমতি নেই। Firebase-এ database rules বসানো হয়েছে কি না দেখুন।";
+  if(c==="biggif")return "অ্যানিমেশন (GIF) ১১০ KB-এর ছোট হতে হবে।";
+  if(c==="badpic")return "এই ছবিটি পাঠানো গেল না। অন্য ছবি দিন।";
+  if(c==="taken")return "এই আইডি নেওয়া হয়ে গেছে। অন্যটা দিন।";
+  return "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।";
+}
+function topbar(t){var top=el("div","top");top.appendChild(el("div","logo","⚡"));top.appendChild(el("h1","",t));return top;}
+function leave(){if(chatRef){chatRef.off();chatRef=null;}cur=null;msgsEl=null;listEl=null;app.textContent="";}
+function nav(a){
+  var n=el("div","send");
+  [["home","🏠 হোম",home],["dash","📊 ড্যাশবোর্ড",dashboard]].forEach(function(x){
+    var b=el("button",a===x[0]?"":"ghost",x[1]);b.style.flex="1";b.onclick=function(){x[2]();};n.appendChild(b);
+  });
+  return n;
+}
+function field(form,label,ph,type,max){
+  var l=el("div","",label);l.style.margin="12px 0 4px";l.style.fontWeight="700";
+  var i=el("input");i.type=type||"text";i.placeholder=ph;i.maxLength=max||60;i.setAttribute("aria-label",label);
+  form.appendChild(l);form.appendChild(i);return i;
+}
+function page(title){leave();app.appendChild(topbar(title));var f=el("div","list");f.style.padding="6px 14px 14px";app.appendChild(f);return f;}
+function wide(form,text,cls){var b=el("button",cls||"",text);b.style.width="100%";b.style.marginTop="10px";form.appendChild(b);return b;}
+function login(){
+  var f=page("লগইন");
+  var em=field(f,"ইমেইল","you@example.com","email",80),pw=field(f,"পাসওয়ার্ড","পাসওয়ার্ড","password",64);
+  var e=el("div","err");f.appendChild(e);
+  var b=wide(f,"লগইন করুন");
+  b.onclick=function(){b.disabled=true;e.textContent="";auth.signInWithEmailAndPassword(em.value.trim(),pw.value).catch(function(x){e.textContent=errText(x);b.disabled=false;});};
+  pw.onkeydown=function(ev){if(ev.key==="Enter")b.onclick();};
+  wide(f,"নতুন অ্যাকাউন্ট তৈরি করুন").onclick=function(){profileForm();};
+  wide(f,"পাসওয়ার্ড ভুলে গেছি","ghost").onclick=function(){
+    if(!em.value.trim()){e.textContent="আগে উপরে ইমেইল লিখুন।";return;}
+    auth.sendPasswordResetEmail(em.value.trim()).then(function(){e.textContent="অ্যাকাউন্ট থাকলে ইমেইলে রিসেট লিংক যাবে।";},function(x){e.textContent=errText(x);});
+  };
+}
+async function saveProfile(v){
+  var owner=(await db.ref("handles/"+v.handle).get()).val();
+  if(owner&&owner!==uid)throw {code:"taken"};
+  var up={};
+  up["handles/"+v.handle]=uid;
+  if(me&&me.handle!==v.handle)up["handles/"+me.handle]=null;
+  up["users/"+uid]={handle:v.handle,name:v.name};
+  up["private/"+uid]={phone:v.phone,address:v.address,age:v.age,job:v.job};
+  await db.ref().update(up);
+  me={handle:v.handle,name:v.name};names[uid]=me;
+}
+function profileForm(){
+  var editing=!!me,fresh=!uid;
+  var f=page(editing?"তথ্য বদলান":"অ্যাকাউন্ট তৈরি");
+  var em,pw;
+  if(fresh){em=field(f,"ইমেইল","you@example.com","email",80);pw=field(f,"পাসওয়ার্ড","কমপক্ষে ৬ অক্ষর","password",64);}
+  var name=field(f,"নাম","আপনার পুরো নাম"),phone=field(f,"ফোন নম্বর","01XXXXXXXXX","tel",16),address=field(f,"ঠিকানা","এলাকা, জেলা","text",120),age=field(f,"বয়স","যেমন: 25","number",3),job=field(f,"পেশা (ঐচ্ছিক)","যেমন: ব্যবসায়ী"),handle=field(f,"আইডি (ইংরেজি অক্ষর, সংখ্যা বা _)","যেমন: sabbir","text",20);
+  handle.autocapitalize="none";
+  f.appendChild(el("p","note","ফোন, ঠিকানা, বয়স ও পেশা অন্য ব্যবহারকারী দেখতে পাবে না। নাম ও আইডি দেখতে পাবে।"));
+  var e=el("div","err");f.appendChild(e);
+  var b=wide(f,editing?"সংরক্ষণ করুন":"অ্যাকাউন্ট তৈরি করুন");
+  wide(f,"← ফিরে যান","ghost").onclick=function(){if(editing)dashboard();else if(uid){signingUp=false;auth.signOut();}else login();};
+  b.onclick=async function(){
+    var v={name:name.value.trim(),phone:phone.value.trim(),address:address.value.trim(),age:parseInt(age.value,10),job:job.value.trim(),handle:handle.value.trim().toLowerCase()};
+    if(!v.name){e.textContent="নাম লিখুন।";return;}
+    if(!/^[0-9+\-\s]{6,16}$/.test(v.phone)){e.textContent="সঠিক ফোন নম্বর দিন।";return;}
+    if(!v.address){e.textContent="ঠিকানা লিখুন।";return;}
+    if(!(v.age>=1&&v.age<=120)){e.textContent="সঠিক বয়স দিন।";return;}
+    if(!/^[a-z0-9_]{3,20}$/.test(v.handle)){e.textContent="আইডিতে ৩-২০টি ইংরেজি অক্ষর, সংখ্যা বা _ দিন।";return;}
+    b.disabled=true;e.textContent="";
+    try{
+      if(!uid){signingUp=true;var c=await auth.createUserWithEmailAndPassword(em.value.trim(),pw.value);uid=c.user.uid;em.disabled=pw.disabled=true;}
+      await saveProfile(v);signingUp=false;watch();if(!goPending())home();
+    }catch(x){e.textContent=errText(x);b.disabled=false;}
+  };
+  if(editing){handle.value=me.handle;name.value=me.name;db.ref("private/"+uid).get().then(function(s){var d=s.val()||{};phone.value=d.phone||"";address.value=d.address||"";age.value=d.age||"";job.value=d.job||"";});}
+}
+function watch(){
+  if(inboxRef)return;
+  inboxRef=db.ref("inbox/"+uid);
+  inboxRef.on("value",async function(s){
+    var v=s.val()||{};
+    await Promise.all(Object.keys(v).map(async function(p){names[p]=(await db.ref("users/"+p).get()).val();}));
+    inbox=v;if(listEl)drawList();
+  });
+}
+async function findByHandle(h){
+  if(!/^[a-z0-9_]{3,20}$/.test(h))return null;
+  var id=(await db.ref("handles/"+h).get()).val();if(!id)return null;
+  names[id]=(await db.ref("users/"+id).get()).val();return names[id]?id:null;
+}
+function goPending(){
+  if(!pending||!me)return false;
+  var h=pending;pending=null;home();
+  findByHandle(h).then(function(id){if(id&&id!==uid)openChat(id);else home(id?"এটা আপনার নিজের লিংক।":"\""+h+"\" আইডি পাওয়া যায়নি।");}).catch(function(x){home(errText(x));});
+  return true;
+}
+function home(note){
+  leave();app.appendChild(topbar("চ্যাট"));
+  var p=el("div","pad"),q=el("input"),g=el("button","","খুঁজুন");
+  q.placeholder="বন্ধুর আইডি লিখে খুঁজুন";q.autocapitalize="none";p.appendChild(q);p.appendChild(g);app.appendChild(p);
+  var er=el("div","err",typeof note==="string"?note:"");app.appendChild(er);
+  g.onclick=async function(){
+    var h=q.value.trim().toLowerCase();if(!h)return;
+    if(h===me.handle){er.textContent="এটা আপনার নিজের আইডি।";return;}
+    try{var id=await findByHandle(h);if(id)openChat(id);else er.textContent="\""+h+"\" আইডি পাওয়া যায়নি।";}catch(x){er.textContent=errText(x);}
+  };
+  q.onkeydown=function(ev){if(ev.key==="Enter")g.onclick();};
+  listEl=el("div","list");app.appendChild(listEl);app.appendChild(nav("home"));drawList();
+}
+function nameOf(id){return names[id]?String(names[id].handle):"মুছে ফেলা অ্যাকাউন্ট";}
+function drawList(){
+  listEl.textContent="";
+  var ids=Object.keys(inbox).sort(function(a,b){return inbox[b].ts-inbox[a].ts;});
+  if(!ids.length){listEl.appendChild(el("div","note","এখনও কোনো চ্যাট নেই। উপরে বন্ধুর আইডি লিখে খুঁজুন।"));return;}
+  ids.forEach(function(id){
+    var it=el("button","item"),h=nameOf(id),m=inbox[id];
+    it.appendChild(el("div","av",h.charAt(0).toUpperCase()));
+    var t=el("div","t");t.appendChild(el("b","",h));t.appendChild(el("span","s",(m.from===uid?"আপনি: ":"")+m.text));
+    it.appendChild(t);it.onclick=function(){openChat(id);};listEl.appendChild(it);
+  });
+}
+function pairId(o){return uid<o?uid+"_"+o:o+"_"+uid;}
+async function deliver(to,text,pic){
+  var ts=firebase.database.ServerValue.TIMESTAMP;
+  var m={from:uid,text:text,ts:ts};if(pic)m.img=pic;
+  await db.ref("messages/"+pairId(to)).push().set(m);
+  var sum={from:uid,text:text.slice(0,100),ts:ts},up={};
+  up["inbox/"+uid+"/"+to]=sum;up["inbox/"+to+"/"+uid]=sum;
+  await db.ref().update(up);
+}
+function openChat(id){
+  leave();cur=id;shown={};
+  var h=nameOf(id),top=el("div","top"),back=el("button","ghost","←");back.setAttribute("aria-label","পেছনে");back.onclick=function(){home();};
+  top.appendChild(back);top.appendChild(el("div","av",h.charAt(0).toUpperCase()));top.appendChild(el("h1","",h));app.appendChild(top);
+  msgsEl=el("div","msgs");app.appendChild(msgsEl);
+  msgsEl.appendChild(el("div","note","প্রথম মেসেজটি পাঠান"));
+  var er=el("div","err");app.appendChild(er);
+  var f=el("div","send"),i=el("input"),b=el("button","","পাঠান"),file=el("input"),ph=el("button","icon","🖼️");
+  i.id="text";i.placeholder="মেসেজ লিখুন";i.maxLength=1000;i.autocomplete="off";
+  file.type="file";file.accept="image/*";file.id="file";file.hidden=true;ph.setAttribute("aria-label","ছবি বা অ্যানিমেশন পাঠান");
+  function go(){var v=i.value.trim();if(!v)return;i.value="";er.textContent="";deliver(id,v).catch(function(x){er.textContent=errText(x);if(!i.value)i.value=v;});}
+  b.onclick=go;i.onkeydown=function(ev){if(ev.key==="Enter"&&!ev.isComposing)go();};
+  ph.onclick=function(){file.click();};
+  file.onchange=async function(){
+    var x=file.files[0];file.value="";if(!x)return;er.textContent="";ph.disabled=true;
+    try{await deliver(id,"📷 ছবি",await shrink(x));}catch(e){er.textContent=errText(e);}
+    ph.disabled=false;
+  };
+  f.appendChild(file);f.appendChild(ph);f.appendChild(i);f.appendChild(b);app.appendChild(f);
+  var first=true,box=msgsEl;
+  chatRef=db.ref("messages/"+pairId(id)).limitToLast(100);
+  chatRef.on("value",function(s){
+    box.textContent="";var n=0;
+    s.forEach(function(c){
+      var m=c.val();n++;
+      var d=el("div","b"+(m.from===uid?" me":"")+(first||shown[c.key]?"":" new"),m.img?null:m.text);shown[c.key]=1;
+      if(m.img&&/^data:image\/(jpeg|png|gif);base64,/.test(m.img)){var im=el("img","pic");im.alt="ছবি";im.onload=function(){box.scrollTop=box.scrollHeight;};im.src=m.img;d.appendChild(im);}
+      d.appendChild(el("small","",fmt(m.ts)));box.appendChild(d);
+    });
+    first=false;
+    if(!n)box.appendChild(el("div","note","প্রথম মেসেজটি পাঠান"));
+    box.scrollTop=box.scrollHeight;
+  },function(x){er.textContent=errText(x);});
+  i.focus();
+}
+function dashboard(){
+  var f=page("ড্যাশবোর্ড");app.appendChild(nav("dash"));
+  f.appendChild(el("p","","আপনার আইডি: "+me.handle));
+  wide(f,"তথ্য দেখুন ও বদলান").onclick=function(){profileForm();};
+  var link=location.origin+location.pathname+"#to-"+me.handle.replace(/_/g,"-");
+  f.appendChild(el("p","note","আপনাকে মেসেজ করার লিংক (বাজার অ্যাপে বা বন্ধুকে দিন):"));
+  f.appendChild(el("div","link",link));
+  wide(f,"পাসওয়ার্ড বদলান","ghost").onclick=function(){secure(false);};
+  wide(f,"লগআউট","ghost").onclick=function(){auth.signOut();};
+  wide(f,"অ্যাকাউন্ট মুছুন","ghost").onclick=function(){secure(true);};
+}
+function secure(del){
+  var f=page(del?"অ্যাকাউন্ট মুছুন":"পাসওয়ার্ড বদলান");
+  if(del)f.appendChild(el("p","note","আপনার তথ্য, আইডি ও আপনার পাঠানো মেসেজ মুছে যাবে। এটা ফেরানো যাবে না।"));
+  var old=field(f,"বর্তমান পাসওয়ার্ড","","password",64),nw=del?null:field(f,"নতুন পাসওয়ার্ড","কমপক্ষে ৬ অক্ষর","password",64);
+  var e=el("div","err");f.appendChild(e);
+  var b=wide(f,del?"হ্যাঁ, মুছুন":"বদলান");
+  wide(f,"← ফিরে যান","ghost").onclick=function(){dashboard();};
+  b.onclick=async function(){
+    b.disabled=true;e.textContent="";
+    try{
+      var u=auth.currentUser;
+      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,old.value));
+      if(del){await wipe();await u.delete();}
+      else{await u.updatePassword(nw.value);e.textContent="পাসওয়ার্ড বদলানো হয়েছে।";}
+    }catch(x){e.textContent=errText(x);b.disabled=false;}
+  };
+}
+async function wipe(){
+  var mine=(await db.ref("inbox/"+uid).get()).val()||{};
+  for(var p in mine){
+    var path="messages/"+pairId(p),up={};
+    (await db.ref(path).get()).forEach(function(c){if(c.val().from===uid)up[path+"/"+c.key]=null;});
+    up["inbox/"+p+"/"+uid]=null;up["inbox/"+uid+"/"+p]=null;
+    await db.ref().update(up);
+  }
+  var all={};all["handles/"+me.handle]=null;all["users/"+uid]=null;all["private/"+uid]=null;
+  await db.ref().update(all);
+}
+function start(){
+  var c=window.firebaseConfig;
+  if(!window.firebase)return msg("ফাস্ট মেসেজ","Firebase লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার খুলুন।");
+  if(!c||Object.keys(c).some(function(k){return c[k]==="PASTE_HERE";}))return msg("সেটআপ বাকি","firebase-config.js ফাইলে আপনার Firebase-এর মানগুলো বসান।");
+  try{firebase.initializeApp(c);auth=firebase.auth();db=firebase.database();}catch(x){return msg("সেটআপে ভুল","firebase-config.js ফাইলের মানগুলো আবার মিলিয়ে দেখুন।");}
+  pending=readHash();
+  auth.onAuthStateChanged(async function(u){
+    if(signingUp)return;
+    if(inboxRef){inboxRef.off();inboxRef=null;}
+    me=null;inbox={};names={};uid=u?u.uid:null;
+    if(!u)return login();
+    try{
+      me=(await db.ref("users/"+uid).get()).val();
+      if(!me)return profileForm();
+      watch();if(!goPending())home();
+    }catch(x){msg("ফাস্ট মেসেজ",errText(x));}
+  });
+}
+window.addEventListener("hashchange",function(){pending=readHash();goPending();});
+start();
+</script>
+</body>
+</html>
